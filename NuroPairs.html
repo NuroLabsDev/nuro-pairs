@@ -1,0 +1,51 @@
+<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Nuro Pairs</title>
+<style>
+body{background:#10141f;color:#eef2ff;font:16px/1.55 system-ui;margin:4% auto;width:92%;max-width:1000px}small{color:#b5a4ff;letter-spacing:2px}h1{margin:8px 0}label,button,select{display:inline-block;background:#272e42;border:0;color:white;border-radius:10px;padding:12px;margin:4px;cursor:pointer;font:inherit}label{background:#6848cd}p{color:#c4cce0}section{background:#192132;border-radius:15px;padding:16px;margin:16px 0;overflow-wrap:anywhere}article{display:grid;grid-template-columns:1fr 1fr;gap:10px}img{display:block;width:100%;max-height:70vh;object-fit:contain}div{min-width:0;text-align:center}strong{color:#70e4cc}
+</style>
+<small>NURO / PAIRS 0.1</small><h1>Ekran karşılaştırma</h1>
+<p>TR ve EN klasörlerinden aynı adlı görüntüleri seç veya menü_tr.png ve menü_en.png gibi adlar kullan. Dil kodunu nokta, tire veya alt çizgiyle ayır. İlk dil kodu esas alınır. Dosyalar cihazında kalır.</p>
+<label>Görüntü seç<input hidden multiple type=file accept="image/png,image/jpeg,image/webp"></label>
+<label>Klasör seç<input hidden type=file webkitdirectory></label>
+<select aria-label="Filtre"><option>Tümü</option><option>Eksik</option><option>Eşleşti</option><option>Çakışma</option><option>Belirsiz</option></select>
+<button>CSV indir</button><p id=stats>Henüz görüntü seçilmedi.</p><main></main>
+<script>
+const $=s=>document.querySelector(s), filter=$('select')
+let rows=[],urls=[]
+function read(files){
+ const groups=new Map()
+ for(const f of files){
+ const path=f.webkitRelativePath||f.name
+ if(!/\.(png|webp|jpe?g)$/i.test(path))continue
+ const parts=path.replace(/\.[^.]+$/,'').split(/[/_.-]+/),i=parts.findIndex(x=>/^(tr|en)$/i.test(x))
+ const lang=i<0?'?':parts.splice(i,1)[0].toUpperCase(), key=i<0?path:parts.join('/').toLowerCase()
+ if(!groups.has(key))groups.set(key,{key,TR:[],EN:[],'?':[]})
+ groups.get(key)[lang].push({path,f})
+ }
+ rows=[...groups.values()]
+ for(const r of rows)r.state=r['?'].length?'Belirsiz':r.TR.length>1||r.EN.length>1?'Çakışma':r.TR.length&&r.EN.length?'Eşleşti':'Eksik'
+ $('#stats').textContent=Array.from(filter.options).map((o,i)=>o.text+' '+rows.filter(r=>!i||r.state===o.text).length).join('  ·  ')
+ filter.selectedIndex=0;draw()
+}
+function add(parent,tag,t){const a=document.createElement(tag);a.textContent=t;parent.append(a);return a}
+function draw(){
+ $('main').replaceChildren();urls.forEach(u=>URL.revokeObjectURL(u));urls=[]
+ for(const r of rows){
+ if(filter.selectedIndex&&r.state!==filter.value)continue
+ const s=add($('main'),'section','');add(s,'strong',r.state+' · '+r.key)
+ const grid=add(s,'article','')
+ for(const k of r.state==='Belirsiz'?['?']:['TR','EN']){
+ const col=add(grid,'div',k+(r[k].length?'':' eksik'))
+ for(const {path,f} of r[k]){
+ add(col,'p',path);const img=add(col,'img','');img.loading='lazy';img.alt='Önizleme açılamadı';img.src=URL.createObjectURL(f);urls.push(img.src)
+ }
+ }
+ }
+}
+document.querySelectorAll('input').forEach(el=>el.onchange=()=>{read(el.files);el.value=''})
+filter.onchange=draw
+$('button').onclick=()=>{
+ const quote=x=>'"'+(/^[\s=+@-]/.test(x)?"'":'')+x.replaceAll('"','""')+'"'
+ const csv=['Ekran,Durum,TR,EN,Unknown',...rows.map(r=>[r.key,r.state,...['TR','EN','?'].map(k=>r[k].map(a=>a.path).join(' | '))].map(quote).join(','))]
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv.join('\r\n')],{type:'text/csv'}));a.download='pairs.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+</script></html>
